@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   configure:
-    runs-on: windows-2025
+    runs-on: windows-latest
     timeout-minutes: 360
 
     steps:
@@ -229,59 +229,6 @@ jobs:
 
           Write-Host "Porta RDP está ouvindo."
 
-      - name: Collect runner hardware diagnostics
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $os = Get-CimInstance Win32_OperatingSystem
-          $computer = Get-CimInstance Win32_ComputerSystem
-          $processors = @(Get-CimInstance Win32_Processor)
-          $videoControllers = @(Get-CimInstance Win32_VideoController)
-          $volume = Get-Volume -DriveLetter C
-          $coreCount = ($processors | Measure-Object -Property NumberOfCores -Sum).Sum
-          $threadCount = ($processors | Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum
-          $ramGb = [math]::Round($computer.TotalPhysicalMemory / 1GB, 2)
-          $diskTotalGb = [math]::Round($volume.Size / 1GB, 2)
-          $diskFreeGb = [math]::Round($volume.SizeRemaining / 1GB, 2)
-          $cpuNames = ($processors | ForEach-Object { $_.Name.Trim() }) -join "; "
-          $gpuNames = if ($videoControllers.Count -gt 0) {
-              ($videoControllers | ForEach-Object {
-                  $memory = if ($_.AdapterRAM) {
-                      "{0:N2} GB" -f ($_.AdapterRAM / 1GB)
-                  } else {
-                      "não informado"
-                  }
-                  "- $($_.Name) (VRAM reportada: $memory)"
-              }) -join "`n"
-          } else {
-              "- Nenhum adaptador de vídeo informado pelo Windows"
-          }
-
-          $report = @"
-          ## Hardware real do runner
-          - Sistema: $($os.Caption), build $($os.BuildNumber)
-          - CPU: $cpuNames
-          - Núcleos: $coreCount cores / $threadCount threads
-          - RAM total: $ramGb GB
-          - Unidade C: $diskTotalGb GB total, $diskFreeGb GB livres
-          - Adaptador(es) gráfico(s):
-          $gpuNames
-          "@
-
-          $diagnosticsDirectory = Join-Path $env:GITHUB_WORKSPACE "diagnostics"
-          New-Item -ItemType Directory -Force -Path $diagnosticsDirectory | Out-Null
-          $report | Set-Content -Path (Join-Path $diagnosticsDirectory "runner-hardware.txt") -Encoding utf8
-          Write-Host $report
-          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $report
-
-      - name: Upload runner hardware diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: runner-hardware
-          path: diagnostics/runner-hardware.txt
-          if-no-files-found: warn
-
       - name: Display Connection Information
         shell: pwsh
         run: |
@@ -294,8 +241,6 @@ jobs:
           - Password: GitHub Secret RDP_PASSWORD
           - Network: Tailscale
           - NLA: Enabled
-          - System: Windows Server 2025 (GitHub-hosted standard runner)
-          - Roblox: [official download](https://www.roblox.com/download); Windows Server is not listed in Roblox's published PC requirements, so installation and gameplay are not guaranteed.
           - Status: Configured
           "@
 
